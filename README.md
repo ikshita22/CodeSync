@@ -9,8 +9,9 @@ CodeSync is a personal dashboard for bringing public coding-profile progress int
 | LeetCode | Solved counts, global ranking, contest rating and history |
 | Codeforces | Rating, max rating, solved problems, contest history |
 | CodeChef | Rating, ranks, and solved count when exposed by the public profile API |
+| AtCoder | Rating, highest rating, and rated contest history |
+| GeeksforGeeks | Coding score, solved problems, contest rating, global rank, and longest streak via a community API |
 | GitHub | Public repositories, followers, following, and gists |
-| HackerRank | Not currently supported because it has no browser-safe public stats API |
 
 ## Run locally
 
@@ -23,7 +24,7 @@ npm run dev
 
 Open the local URL Vite prints (normally `http://localhost:5173`). Go to **My Profiles**, enter a public username (not an email or password), then select **Connect**.
 
-The Vite development server includes API proxies for LeetCode, Codeforces, and CodeChef. This avoids browser cross-origin restrictions when using the app locally.
+The Vite development server includes API proxies for LeetCode, Codeforces, CodeChef, and AtCoder. This avoids browser cross-origin restrictions when using the app locally.
 
 ## Production build
 
@@ -38,7 +39,11 @@ For a deployed version, configure a server-side proxy and set `VITE_API_PROXY_UR
 /leetcode/graphql
 /codeforces/api/...
 /codechef/api/...
+/atcoder/users/.../history/json
+/geeksforgeeks/<username>
 ```
+
+The GeeksforGeeks integration uses the documented community `mygfg-api.vercel.app` service because GeeksforGeeks does not publish an official public profile-stats API. This dependency may be rate-limited or change independently of CodeSync.
 
 This is needed because some coding platforms do not permit direct requests from a browser hosted on another origin.
 

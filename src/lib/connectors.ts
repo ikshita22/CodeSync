@@ -1,5 +1,4 @@
 import type { Metric, PlatformId, ProfileData } from '../types';
-import { PLATFORMS } from '../platforms';
 
 // Vite proxies unreliable cross-origin APIs while developing locally. Deployed apps
 // can set VITE_API_PROXY_URL to their own server proxy; otherwise public APIs are used directly.
@@ -60,11 +59,13 @@ async function leetcode(username: string): Promise<ProfileData> {
   if (!user) throw new Error(payload.errors?.[0]?.message ?? 'This LeetCode username was not found.');
   const counts = Object.fromEntries((user.submitStatsGlobal?.acSubmissionNum ?? []).map((x) => [x.difficulty, x.count]));
   const history = (payload.data?.userContestRankingHistory ?? []).filter((x) => x.attended && x.rating > 0);
+  const maxStreak = (user as { profile?: { streak?: number } } | undefined)?.profile?.streak;
   return {
     platform: 'leetcode', username: user.username, source: 'live', fetchedAt: Date.now(), rating: payload.data?.userContestRanking?.rating ? Math.round(payload.data.userContestRanking.rating) : undefined,
     rank: user.profile?.ranking ? `#${user.profile.ranking.toLocaleString()}` : undefined, solved: counts.All ?? (counts.Easy ?? 0) + (counts.Medium ?? 0) + (counts.Hard ?? 0),
+    maxStreak: typeof maxStreak === 'number' ? maxStreak : undefined,
     ratingHistory: history.map((x) => ({ t: x.contest.startTime * 1000, rating: Math.round(x.rating) })),
-    metrics: [{ label: 'Easy', value: String(counts.Easy ?? 0) }, { label: 'Medium', value: String(counts.Medium ?? 0) }, { label: 'Hard', value: String(counts.Hard ?? 0) }],
+    metrics: [{ label: 'Contests', value: String(history.length) }, { label: 'Easy', value: String(counts.Easy ?? 0) }, { label: 'Medium', value: String(counts.Medium ?? 0) }, { label: 'Hard', value: String(counts.Hard ?? 0) }],
   };
 }
 
@@ -84,11 +85,71 @@ async function codechef(username: string): Promise<ProfileData> {
   return { platform: 'codechef', username: user.username, source: 'live', fetchedAt: Date.now(), rating: user.currentRating, maxRating: user.highestRating, rank: user.stars, solved: user.problemsSolved, metrics: [{ label: 'Global rank', value: user.globalRank ? `#${user.globalRank.toLocaleString()}` : '—' }, { label: 'Country rank', value: user.countryRank ? `#${user.countryRank.toLocaleString()}` : '—' }] };
 }
 
+async function atcoder(username: string): Promise<ProfileData> {
+  type Contest = { IsRated: boolean; NewRating: number; EndTime: string };
+  const history = await json<Contest[]>(api('atcoder', `/users/${encodeURIComponent(username)}/history/json`, 'https://atcoder.jp'));
+  const rated = history.filter((contest) => contest.IsRated);
+  const current = rated.at(-1);
+  const maxRating = rated.reduce((max, contest) => Math.max(max, contest.NewRating), 0);
+  if (!current) throw new Error('This AtCoder username has no rated contest history.');
+  return {
+    platform: 'atcoder',
+    username,
+    source: 'live',
+    fetchedAt: Date.now(),
+    rating: current.NewRating,
+    maxRating,
+    ratingHistory: rated.map((contest) => ({ t: Date.parse(contest.EndTime), rating: contest.NewRating })),
+    metrics: [
+      { label: 'Rated contests', value: String(rated.length) },
+    ],
+  };
+}
+
+async function geeksforgeeks(username: string): Promise<ProfileData> {
+  type Info = {
+    userName?: string;
+    codingScore?: number | string;
+    totalProblemsSolved?: number | string;
+    currentRating?: number | string;
+    longestStreak?: number | string;
+    userGlobalRank?: number | string;
+  };
+  type SolvedStats = Record<string, { count?: number | string }>;
+  type Response = { info?: Info; solvedStats?: SolvedStats };
+  const response = await json<Response>(
+    api('geeksforgeeks', `/${encodeURIComponent(username)}`, 'https://mygfg-api.vercel.app'),
+  );
+  const info = response.info;
+  if (!info?.userName) throw new Error('This GeeksforGeeks username was not found.');
+  const solved = info.totalProblemsSolved !== undefined
+    ? Number(info.totalProblemsSolved)
+    : Object.values(response.solvedStats ?? {}).reduce((total, item) => total + Number(item.count ?? 0), 0);
+  const rating = info.currentRating !== undefined ? Number(info.currentRating) : undefined;
+  const maxStreak = info.longestStreak !== undefined ? Number(info.longestStreak) : undefined;
+  return {
+    platform: 'geeksforgeeks',
+    username: info.userName,
+    source: 'live',
+    fetchedAt: Date.now(),
+    rating: Number.isFinite(rating) ? rating : undefined,
+    maxStreak: Number.isFinite(maxStreak) ? maxStreak : undefined,
+    solved: Number.isFinite(solved) ? solved : undefined,
+    metrics: [
+      { label: 'Coding score', value: info.codingScore !== undefined ? String(info.codingScore) : '—' },
+      { label: 'Global rank', value: info.userGlobalRank !== undefined ? `#${info.userGlobalRank}` : '—' },
+      { label: 'Contests', value: '—' },
+    ],
+  };
+}
+
 /** Loads only public profile data. This app never requests or stores platform passwords. */
 export async function fetchProfile(platform: PlatformId, username: string): Promise<ProfileData> {
   if (platform === 'codeforces') return codeforces(username);
   if (platform === 'leetcode') return leetcode(username);
   if (platform === 'github') return github(username);
   if (platform === 'codechef') return codechef(username);
-  throw new Error(`${PLATFORMS[platform].name} does not offer a browser-safe public stats endpoint. Your account is not connected.`);
+  if (platform === 'atcoder') return atcoder(username);
+  if (platform === 'geeksforgeeks') return geeksforgeeks(username);
+  throw new Error('Unsupported platform.');
 }

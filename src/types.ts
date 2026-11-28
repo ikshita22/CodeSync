@@ -1,4 +1,4 @@
-export type PlatformId = 'leetcode' | 'codeforces' | 'codechef' | 'hackerrank' | 'github';
+export type PlatformId = 'leetcode' | 'codeforces' | 'codechef' | 'atcoder' | 'geeksforgeeks' | 'github';
 
 /** 'demo' = bundled sample data. 'live' = fetched from the platform (Phase 2+). */
 export type DataSource = 'demo' | 'live';
@@ -21,6 +21,7 @@ export interface ProfileData {
   fetchedAt: number;
   rating?: number;
   maxRating?: number;
+  maxStreak?: number;
   rank?: string;
   solved?: number;
   ratingHistory?: RatingPoint[];
